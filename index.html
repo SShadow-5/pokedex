@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Pokédex GO Online</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #0a1a3a;
+      color: white;
+      text-align: center;
+    }
+
+    #map {
+      height: 55vh;
+    }
+
+    #info {
+      background: #111;
+      padding: 10px;
+    }
+
+    button {
+      padding: 10px;
+      margin: 5px;
+      border: none;
+      border-radius: 10px;
+      background: red;
+      color: white;
+    }
+
+    img {
+      width: 150px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>Pokédex GO 🌐</h1>
+
+<button onclick="login()">Login com Google</button>
+<button onclick="ranking()">Ver Ranking</button>
+
+<div id="map"></div>
+
+<div id="info">
+  <p id="xp">XP: 0</p>
+  <p id="msg">Faça login para jogar</p>
+  <div id="pokemon"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+
+// 🔥 COLE SEU firebaseConfig AQUI
+const firebaseConfig = {
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  projectId: "COLE_AQUI",
+};
+
+// iniciar firebase
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let map;
+let xp = 0;
+
+// LOGIN
+function login() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider);
+}
+
+// usuário logado
+auth.onAuthStateChanged(user => {
+  if (user) {
+    document.getElementById("msg").innerText = "Logado como " + user.displayName;
+
+    carregarXP(user.uid);
+
+    navigator.geolocation.getCurrentPosition(
+      pos => iniciarMapa(pos.coords.latitude, pos.coords.longitude)
+    );
+  }
+});
+
+// MAPA
+function iniciarMapa(lat, lon) {
+  map = L.map('map').setView([lat, lon], 16);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19
+  }).addTo(map);
+
+  L.marker([lat, lon]).addTo(map).bindPopup("Você está aqui");
+
+  spawnPokemon(lat, lon);
+}
+
+// SPAWN
+function spawnPokemon(lat, lon) {
+  setInterval(() => {
+
+    const offsetLat = (Math.random() - 0.5) * 0.002;
+    const offsetLon = (Math.random() - 0.5) * 0.002;
+
+    const id = Math.floor(Math.random() * 151) + 1;
+
+    const marker = L.marker([lat + offsetLat, lon + offsetLon]).addTo(map);
+
+    marker.on("click", async () => {
+      const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`);
+      const data = await res.json();
+
+      document.getElementById("pokemon").innerHTML = `
+        <h2>${data.name}</h2>
+        <img src="${data.sprites.other['official-artwork'].front_default}">
+      `;
+
+      xp++;
+      document.getElementById("xp").innerText = "XP: " + xp;
+
+      salvarXP(auth.currentUser.uid, xp);
+
+      marker.remove();
+    });
+
+  }, 5000);
+}
+
+// SALVAR XP
+function salvarXP(uid, xp) {
+  db.collection("players").doc(uid).set({ xp: xp });
+}
+
+// CARREGAR XP
+async function carregarXP(uid) {
+  const doc = await db.collection("players").doc(uid).get();
+
+  if (doc.exists) {
+    xp = doc.data().xp;
+    document.getElementById("xp").innerText = "XP: " + xp;
+  }
+}
+
+// RANKING
+async function ranking() {
+  const snap = await db.collection("players")
+    .orderBy("xp", "desc")
+    .limit(10)
+    .get();
+
+  let html = "<h3>Ranking</h3>";
+
+  snap.forEach(doc => {
+    html += `<p>XP: ${doc.data().xp}</p>`;
+  });
+
+  document.getElementById("pokemon").innerHTML = html;
+}
+
+</script>
+
+</body>
+</html>
